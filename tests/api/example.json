@@ -1,0 +1,59 @@
+{
+  "title": "JSON Example",
+  "owner": {
+    "name": "Tom Preston-Werner",
+    "active": true
+  },
+  "database": {
+    "enabled": true,
+    "ports": [8000, 8001, 8002],
+    "data": [["delta", "phi"], [3.14]],
+    "temp_targets": { "cpu": 79.5, "case": 72.0 },
+    "connection_max": 5000,
+    "fallback": null
+  },
+  "servers": {
+    "alpha": { "ip": "10.0.0.1", "role": "frontend" },
+    "beta": { "ip": "10.0.0.2", "role": "backend" }
+  },
+  "clients": {
+    "hosts": ["alpha", "beta"],
+    "timeout": "10s"
+  },
+  "integers": {
+    "answer": 42,
+    "minus": -17,
+    "zero": 0,
+    "big": 1000000,
+    "max_longint": 9223372036854775807,
+    "min_longint": -9223372036854775808,
+    "too_big": 9223372036854775808
+  },
+  "floats": {
+    "pi": 3.1415,
+    "million": 1e6,
+    "neg_exp": 5e-3,
+    "exp_plus": 1.5E+2,
+    "neg_zero": -0.0
+  },
+  "strings": {
+    "basic": "I'm a string. \"You can quote me\".",
+    "unicode": "café",
+    "unicode_esc": "caf\u00e9",
+    "escapes": "\b\f\n\r\t\/\\\"",
+    "pair": "😀",
+    "pair_esc": "\uD83D\uDE00",
+    "nul": "a\u0000b",
+    "empty": ""
+  },
+  "products": [
+    { "name": "Hammer", "sku": 738594937 },
+    {},
+    { "name": "Nail", "sku": 284758393, "color": "gray" }
+  ],
+  "nested": {
+    "deep": { "a": { "b": 42 } },
+    "arr": [[1, 2], [3, 4]]
+  },
+  "dup": { "key": "first", "key": "last" }
+}
