@@ -67,11 +67,13 @@ class json_value extends json_node;
     return v;
   endfunction
 
+  // Shortest text that reparses to the same double (see fmt_real); callers
+  // that need a JSON-valid value must reject NaN/inf before calling this.
   static function json_value mk_real(real f);
     json_value v = new(JSON_NUMBER);
     v.fval   = f;
     v.is_int = 0;
-    v.raw    = $sformatf("%.17g", f);
+    v.raw    = fmt_real(f);
     return v;
   endfunction
 
@@ -126,6 +128,26 @@ class json_array extends json_node;
     return items[idx];
   endfunction
 
+  // Largest index the builder accepts, so a typo in a path cannot allocate
+  // an unbounded array of nulls.
+  localparam int MAX_INDEX = 100000;
+
+  // Store `n` at `idx`, padding any gap with JSON nulls. Returns 0 when the
+  // index is negative or beyond MAX_INDEX.
+  function bit set(int idx, json_node n);
+    if (idx < 0 || idx > MAX_INDEX) return 0;
+    while (items.size() <= idx) items.push_back(json_value::mk_null());
+    items[idx] = n;
+    return 1;
+  endfunction
+
+  // Remove the element at `idx` (later elements shift down).
+  function bit del(int idx);
+    if (idx < 0 || idx >= items.size()) return 0;
+    items.delete(idx);
+    return 1;
+  endfunction
+
   virtual function string to_string();
     return $sformatf("<array size=%0d>", items.size());
   endfunction
@@ -158,6 +180,18 @@ class json_object extends json_node;
   function void put(string k, json_node n);
     if (!members.exists(k)) keys.push_back(k);
     members[k] = n;
+  endfunction
+
+  // Remove key `k`; returns 0 when the key is not present.
+  function bit del(string k);
+    if (!members.exists(k)) return 0;
+    members.delete(k);
+    foreach (keys[i])
+      if (keys[i] == k) begin
+        keys.delete(i);
+        break;
+      end
+    return 1;
   endfunction
 
   function int size();

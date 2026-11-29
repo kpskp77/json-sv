@@ -5,8 +5,9 @@
 #   just jsontest             JSONTestSuite (nst/JSONTestSuite, test_parsing)
 #   just jsontest test_parsing 8     (case dir, number of simulator jobs)
 #   just api                  self-checking API testbench (accessors/dump/enc)
+#   just builder              self-checking builder testbench (create/set/append/remove)
 #   just api tests/api/example.json  parse a different document
-#   just check                jsontest + api
+#   just check                jsontest + api + builder
 #   just parse tests/my.json  re-serialize one file (compact JSON)
 #   just clean
 #
@@ -19,9 +20,10 @@ set shell := ["bash", "-uc"]
 
 build_dir := "build"
 
-srcs := "src/jsonsv_types.sv src/jsonsv_dom.sv src/jsonsv_lexer.sv src/jsonsv_parser.sv src/jsonsv_enc.sv src/jsonsv_doc.sv src/jsonsv_pkg.sv"
+srcs := "src/jsonsv_types.sv src/jsonsv_dom.sv src/jsonsv_lexer.sv src/jsonsv_parser.sv src/jsonsv_enc.sv src/jsonsv_doc.sv src/jsonsv_ref.sv src/jsonsv_pkg.sv"
 tb_jsontest := "tests/tb_jsontest.sv"
 tb_api      := "tests/tb_api.sv"
+tb_build    := "tests/tb_build.sv"
 
 suite     := env("JSONTEST_SUITE", "tests/JSONTestSuite")
 case_dir  := env("JSONTEST_DIR", "test_parsing")
@@ -75,6 +77,9 @@ simv_jsontest: (_build "simv_jsontest" tb_jsontest)
 # build the API testbench
 simv_api: (_build "simv_api" tb_api)
 
+# build the builder testbench
+simv_build: (_build "simv_build" tb_build)
+
 # run the JSONTestSuite conformance suite (y_ must parse, n_ must fail)
 jsontest dir=case_dir jobs=default_jobs: simv_jsontest
     #!/usr/bin/env bash
@@ -96,12 +101,16 @@ api file=api_json: simv_api
         +JSON={{absolute_path(file)}} \
         +TESTDIR={{absolute_path(api_dir)}} -l api.log
 
+# self-checking builder testbench: create/set/append/remove, error handling
+builder: simv_build
+    cd {{build_dir}} && ./simv_build -l build.log
+
 # re-serialize one document as compact JSON (debugging aid)
 parse file: simv_jsontest
     cd {{build_dir}} && ./simv_jsontest +JSON={{absolute_path(file)}}
 
-# conformance suite + API testbench
-check: jsontest api
+# conformance suite + API + builder testbenches
+check: jsontest api builder
 
 # remove all build artifacts
 clean:

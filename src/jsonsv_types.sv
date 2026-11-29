@@ -225,3 +225,26 @@ function automatic string strip_bom(string s);
     return s.substr(3, s.len() - 1);
   return s;
 endfunction
+
+// ---------------------------------------------------------------------------
+// number text synthesis (used by the builder API)
+//
+// JSON has no NaN/Infinity, so real_is_finite() guards every real that is
+// converted to JSON number text. fmt_real() emits the shortest decimal form
+// that reparses to exactly the same double, so builder-produced documents
+// stay readable (0.1 instead of 0.10000000000000001) without losing bits.
+// ---------------------------------------------------------------------------
+function automatic bit real_is_finite(real f);
+  return (f == f) && (f < 1.7976931348623157e308) &&
+         (f > -1.7976931348623157e308);
+endfunction
+
+function automatic string fmt_real(real f);
+  string s;
+  real   back;
+  s = $sformatf("%.15g", f);
+  if ($sscanf(s, "%f", back) == 1 && back == f) return s;
+  s = $sformatf("%.16g", f);
+  if ($sscanf(s, "%f", back) == 1 && back == f) return s;
+  return $sformatf("%.17g", f);
+endfunction

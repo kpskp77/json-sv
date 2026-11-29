@@ -1,8 +1,11 @@
-# jsonsv — Pure SystemVerilog JSON Parser
+# jsonsv — Pure SystemVerilog JSON Parser + Builder
 
-An RFC 8259 JSON parser written in pure SystemVerilog (no DPI, no external
-dependencies). It builds an in-memory DOM with typed accessors, intended for
-configuration loading in testbenches and EDA flows.
+An RFC 8259 JSON parser and writer written in pure SystemVerilog (no DPI, no
+external dependencies). It builds an in-memory DOM with typed accessors, a
+dotted-path builder for generating documents from scratch, node-anchored
+`json_ref` cursors for reading and editing any subtree in place, and a
+serializer, intended for configuration loading/generation in testbenches and
+EDA flows.
 
 Tested with Synopsys VCS O-2018.09; should also work with Questa/Xcelium.
 
@@ -16,7 +19,8 @@ src/
   jsonsv_lexer.sv    character cursor over the source text
   jsonsv_parser.sv   recursive-descent parser (collects errors)
   jsonsv_enc.sv      JSON serializer (compact + pretty)
-  jsonsv_doc.sv      json_doc: entry points, path accessors, dump()
+  jsonsv_doc.sv      json_doc: entry points, path accessors, builder, dump()
+  jsonsv_ref.sv      json_ref: node-anchored read/write cursor (doc.at("path"))
 scripts/
   run_json_test.py   drives JSONTestSuite (sharded, batch mode)
 tests/
@@ -24,6 +28,9 @@ tests/
                      emits compact JSON (single file) / INVALID (parse error)
   tb_api.sv          self-checking API testbench: accessors, escapes,
                      round-trip serialization, error messages
+  tb_build.sv        self-checking builder testbench: create/set/append/remove,
+                     node-anchored json_ref cursors, array padding, key order,
+                     error handling, round-trip
   api/               fixtures for the API testbench (example.json + 9 invalid)
   JSONTestSuite/     git submodule: https://github.com/nst/JSONTestSuite
 justfile             build/test recipes (just)
@@ -60,7 +67,138 @@ void'(doc.write_file("out.json"));       // pretty, to a file
 void'(doc.write_file("out.min.json", 0)); // compact, to a file
 
 doc.dump();  // pretty-print the whole DOM
+
+// any existing node can be used as the anchor for reads and writes (see the
+// "Node-anchored" section below)
+json_ref srv = doc.at("server");
+if (srv != null) begin
+  longint p = srv.get_longint("port", 8080);   // same as doc.get_longint("server.port")
+  void'(srv.set_string("host", "localhost")); // same as doc.set_string("server.host", ...)
+end
 ```
+
+### Building a document (writer)
+
+```systemverilog
+json_doc d = json_doc::create();                // root = {} (or create(JSON_ARRAY))
+
+// dotted paths; missing intermediate objects/arrays are created on the way down
+void'(d.set_string ("server.host", "localhost"));
+void'(d.set_longint("server.port", 8080));
+void'(d.set_bool   ("server.enabled", 1));
+void'(d.set_real   ("limits.ratio", 0.1));      // 0.1, not 0.10000000000000001
+void'(d.set_null   ("server.fallback"));
+void'(d.set_array  ("server.tags"));            // explicit empty container
+void'(d.set_object ("extra"));
+
+// arrays: all-digit segment = index (gaps padded with nulls), '-' = append
+void'(d.set_string     ("database.ports.0", "primary"));
+void'(d.append_string  ("server.tags", "prod"));
+void'(d.append_longint ("server.tags", 7));
+void'(d.append_object  ("plugins"));            // plugins: [ {} ]
+
+// remove a key or an array element
+void'(d.remove("server.fallback"));
+void'(d.remove("database.ports.0"));
+
+if (!d.ok) foreach (d.errors[i]) $display("BUILD ERROR: %s", d.errors[i]);
+
+string text = d.to_json();
+string pretty = d.to_json_pretty();
+void'(d.write_file("generated.json"));          // pretty
+void'(d.write_file("generated.min.json", 0));   // compact
+
+// adopt an existing DOM / replace the whole root
+json_object so = new();
+so.put("a", json_value::mk_int(7));
+void'(d.set_node("manual", so));
+void'(d.set_node("", json_value::mk_string("new root")));
+```
+
+Every builder call returns 1 on success. On failure it returns 0, appends a
+message to `errors`, and clears `ok`; `d.clear_errors()` restores `ok` once the
+document is structurally sound again. Handy scalar factories are available on
+`json_value` (`mk_null`, `mk_bool`, `mk_int`, `mk_real`, `mk_string`,
+`mk_number`) for building subtrees directly.
+
+### Node-anchored reads and writes (json_ref cursor)
+
+`doc.at(path)` returns a `json_ref`: a cursor over an **existing** node. Every
+path taken through the cursor, for reads *and* writes, is relative to that
+node, so a subtree can be inspected and edited without repeating its prefix
+(and without a separate API). Cursors nest, and all failures are still
+recorded on the owning document (`doc.errors` / `doc.ok`).
+
+Starting from `config.json`:
+
+```json
+{
+  "server": { "host": "example.com", "port": 8080, "tags": ["prod"] },
+  "debug": false
+}
+```
+
+```systemverilog
+json_doc doc = json_doc::parse_file("config.json");
+json_ref srv = doc.at("server");            // null if the path does not exist
+
+longint port = srv.get_longint("port", 0);  // relative read -> 8080
+bit has_tls  = srv.exists("tls");           // false
+
+void'(srv.set_string ("host", "localhost")); // server.host
+void'(srv.set_longint("tls.port", 443));    // server.tls.port (tls auto-created)
+void'(srv.append_string("tags", "edge"));   // server.tags -> ["prod", "edge"]
+void'(srv.remove("port"));                   // relative remove
+
+json_ref tls  = srv.at("tls");               // nested cursor: where() == "server.tls"
+json_ref tags = doc.at("server.tags");       // cursor onto the array itself
+void'(tags.append_string("", "canary"));     // "" = the anchor node (the array)
+int n = tags.size();                         // 3
+```
+
+Result (`doc.to_json_pretty()`, `tags.to_json()` is `["prod","edge","canary"]`):
+
+```json
+{
+  "server": {
+    "host": "localhost",
+    "tags": [
+      "prod",
+      "edge",
+      "canary"
+    ],
+    "tls": {
+      "port": 443
+    }
+  },
+  "debug": false
+}
+```
+
+What the cursor exposes (all paths relative to the anchor node):
+
+| Group | Members |
+|---|---|
+| reads | `get`, `get_string`, `get_longint`, `get_int`, `get_real`, `get_bool`, `get_array`, `get_object`, `exists`, `is_null`, `size` |
+| writes | `set_node`, `set_null`, `set_bool`, `set_string`, `set_longint`, `set_int`, `set_real`, `set_object`, `set_array`, `append` + `append_null/_bool/_string/_longint/_int/_real/_object/_array`, `remove` |
+| navigation | `at(child_path)` (nested cursor), `handle()` (raw node), `where()` (anchor path), `owner()` (document), `abs_path(path)` |
+| output | `to_json`, `to_json_pretty` (this subtree only), `dump` |
+
+Rules and limits:
+
+- `at()` only anchors an existing node; create missing containers first with
+  `set_object`/`set_array` (on the document or on a parent cursor).
+- Path syntax, auto-creation of intermediate containers, array indexing/`-`
+  appending, the 1000-level depth limit and the error rules are identical to
+  `json_doc` (see *Building a document* and *Behavior notes*).
+- The cursor never re-seats itself: `set_node("")` / `remove("")` on a cursor
+  are rejected because they would change the anchor's slot in its parent —
+  use the parent's cursor or an absolute `json_doc` path.
+- A failed write appends ` [at '<anchor>']` to the message, so `doc.errors`
+  shows both the relative path and the cursor location, e.g.
+  `path 'host.deep': segment 'host' is a string scalar; ... [at 'server']`.
+- Editing a parsed document is in place: untouched members keep their original
+  number text and key order; `clear_errors()` resets `ok` after a failure.
 
 ## Behavior notes
 
@@ -78,7 +216,23 @@ doc.dump();  // pretty-print the whole DOM
   `get_real` returns a best-effort double.
 - **Duplicate object keys**: the last value wins (like most implementations).
 - **Nesting depth** is limited to 1000 levels (protects the simulator stack
-  against inputs like 100000 nested arrays).
+  against inputs like 100000 nested arrays); the builder applies the same
+  limit to path depth.
+- **Builder path syntax** shares the accessor syntax: `.` separates segments,
+  all-digit segments address arrays (creating/padding them as needed) and any
+  other segment addresses an object member. A key therefore cannot contain a
+  `.`; use the DOM classes (`json_object::put`) for such keys. Writing through
+  an existing scalar is an error rather than a silent overwrite — replace it
+  explicitly with `set_object`/`set_array`/`set_null`/....
+- **Node-anchored writes**: `doc.at(path)` returns a `json_ref` cursor that
+  applies the same path rules relative to an existing node, so any subtree can
+  be modified without spelling out the full path every time. The anchor node
+  itself is never replaced or removed through its own cursor (that would need
+  the parent's slot); use the parent's cursor or an absolute `json_doc` path.
+- **Built reals** are emitted in the shortest decimal form that reparses to the
+  same double; NaN and infinity are rejected because JSON cannot represent
+  them. Array indexes above 100000 are refused so a mistyped path cannot
+  allocate an unbounded array of nulls.
 - **Escaped ``**: SV strings cannot hold a NUL byte (`$sformatf("%c",0)`
   yields a space), so it is stored as marker byte `0xFF` (never valid in
   UTF-8) and re-encoded as `` on serialization.
@@ -88,8 +242,9 @@ doc.dump();  // pretty-print the whole DOM
 ```
 git submodule update --init --recursive   # fetch JSONTestSuite
 just api        # self-checking API testbench
+just builder    # self-checking builder testbench
 just jsontest   # JSONTestSuite: y_ must parse, n_ must fail
-just check      # both
+just check      # all of the above
 ```
 
 `just jsontest` additionally compares the re-serialized output of every
