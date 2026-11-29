@@ -206,6 +206,22 @@ class json_doc;
     return json_enc::encode_pretty(root);
   endfunction
 
+  // Write the document to a file (pretty-printed by default; pass
+  // pretty=0 for compact form). Returns 1 on success; on failure an error
+  // message is appended to `errors` and 0 is returned.
+  function bit write_file(string path, bit pretty = 1);
+    int fd;
+    fd = $fopen(path, "w");
+    if (fd == 0) begin
+      errors.push_back($sformatf("cannot open file '%s' for writing", path));
+      return 0;
+    end
+    if (pretty) $fwrite(fd, "%s\n", to_json_pretty());
+    else        $fwrite(fd, "%s\n", to_json());
+    $fclose(fd);
+    return 1;
+  endfunction
+
   function void dump();
     $display("---- JSON document ----");
     $display("%s", json_enc::encode_pretty(root));

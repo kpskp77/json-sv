@@ -187,6 +187,31 @@ module tb_api;
             "double round-trip is stable");
     end
 
+    // --- write_file: serialize the document to a file ------------------------------
+    // (the testbench runs with cwd=build/, so relative paths land there)
+    begin
+      json_doc doc3;
+      int nerrs;
+      check(doc.write_file("api_write_pretty.json"),
+            "write_file (pretty) succeeds");
+      check(doc.write_file("api_write_compact.json", 0),
+            "write_file (compact) succeeds");
+      doc3 = json_doc::parse_file("api_write_pretty.json");
+      check(doc3.ok, "pretty file re-parses");
+      check(doc3.to_json() == doc.to_json(),
+            "pretty file round-trip is stable");
+      doc3 = json_doc::parse_file("api_write_compact.json");
+      check(doc3.ok, "compact file re-parses");
+      check(doc3.to_json() == doc.to_json(),
+            "compact file round-trip is stable");
+      nerrs = doc.errors.size();
+      check(!doc.write_file("/no/such/dir/out.json"),
+            "write_file to a bad path returns 0");
+      check(doc.errors.size() == nerrs + 1 &&
+            doc.errors[nerrs].len() > 0,
+            "failed write_file records an error message");
+    end
+
     // --- object key order ---------------------------------------------------------
     o = doc.get_object("database");
     check(o != null && o.keys.size() == 6 && o.keys[0] == "enabled" &&

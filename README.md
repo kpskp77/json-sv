@@ -56,6 +56,8 @@ foreach (ports.items[i]) $display("%s", ports.items[i].to_string());
 // serialization
 string compact = doc.to_json();          // exact number round-trip
 string pretty  = doc.to_json_pretty();
+void'(doc.write_file("out.json"));       // pretty, to a file
+void'(doc.write_file("out.min.json", 0)); // compact, to a file
 
 doc.dump();  // pretty-print the whole DOM
 ```
