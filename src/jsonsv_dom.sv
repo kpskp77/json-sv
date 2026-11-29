@@ -48,7 +48,8 @@ class json_value extends json_node;
   endfunction
 
   static function json_value mk_null();
-    return new(JSON_NULL);
+    json_value v = new(JSON_NULL);
+    return v;
   endfunction
 
   static function json_value mk_bool(bit b);

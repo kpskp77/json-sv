@@ -153,7 +153,7 @@ module tb_api;
     check(doc.get_string("strings.unicode_esc") == doc.get_string("strings.unicode"),
           "\\u00e9 escape equals literal U+00E9");
     check_str(doc, "strings.escapes", {ch(8), ch(12), ch(10), ch(13), ch(9),
-                                       "/", "\"", "\\"});
+                                       "/", "\\", "\""});
     s = doc.get_string("strings.pair_esc");
     check(s.len() == 4 && s.getc(0) == 8'hF0 && s.getc(1) == 8'h9F &&
           s.getc(2) == 8'h98 && s.getc(3) == 8'h80,
@@ -161,7 +161,7 @@ module tb_api;
     check(doc.get_string("strings.pair") == s,
           "literal emoji equals surrogate-pair escape");
     s = doc.get_string("strings.nul");
-    check(s.len() == 3 && s.getc(1) == CH_NULMARK,
+    check(s.len() == 3 && (s.getc(1) & 8'hFF) == CH_NULMARK,
           "escaped NUL uses the NUL marker byte");
     check_str(doc, "strings.empty", "");
 
