@@ -20,7 +20,7 @@ set shell := ["bash", "-uc"]
 
 build_dir := "build"
 
-srcs := "src/jsonsv_types.sv src/jsonsv_dom.sv src/jsonsv_lexer.sv src/jsonsv_parser.sv src/jsonsv_enc.sv src/jsonsv_doc.sv src/jsonsv_ref.sv src/jsonsv_pkg.sv"
+srcs := "src/jsonsv_types.sv src/jsonsv_dom.sv src/jsonsv_lexer.sv src/jsonsv_parser.sv src/jsonsv_enc.sv src/jsonsv_doc.sv src/jsonsv_pkg.sv"
 tb_jsontest := "tests/tb_jsontest.sv"
 tb_api      := "tests/tb_api.sv"
 tb_build    := "tests/tb_build.sv"

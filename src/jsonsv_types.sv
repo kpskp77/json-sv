@@ -37,6 +37,32 @@ localparam int CH_RBRACE = 125; // }
 localparam int CH_NULMARK = 8'hFF;
 
 // ---------------------------------------------------------------------------
+// json_err : shared error sink
+//
+// Every node and the document report failures here. json_doc derives from it,
+// so `doc.errors` / `doc.ok` / `doc.record_error()` are unchanged; a node holds
+// a handle to the very same object (see json_node::attach), which is how a
+// write below a subtree handle reaches the document that owns it.
+// ---------------------------------------------------------------------------
+class json_err;
+  string errors[$];
+  bit    ok = 0;
+
+  // record a failure: message + ok=0, returns 0 for `return` chaining
+  function bit record_error(string msg);
+    errors.push_back(msg);
+    ok = 0;
+    return 0;
+  endfunction
+
+  // drop accrued messages; a plain sink is sound once its queue is empty
+  virtual function void clear_errors();
+    errors.delete();
+    ok = 1;
+  endfunction
+endclass
+
+// ---------------------------------------------------------------------------
 // character classification helpers
 // ---------------------------------------------------------------------------
 function automatic bit is_digit(int c);
@@ -77,6 +103,47 @@ function automatic bit is_all_digits(string s);
   for (int i = 0; i < s.len(); i++)
     if (!is_digit(s.getc(i))) return 0;
   return 1;
+endfunction
+
+// ---------------------------------------------------------------------------
+// dotted-path helpers (shared by the node API and the document builder)
+// ---------------------------------------------------------------------------
+
+// split a dotted path into its segments ("a.b.0" -> {"a", "b", "0"})
+function automatic void split_key_path(string path, ref string parts[$]);
+  string cur = "";
+  parts.delete();
+  for (int i = 0; i < path.len(); i++) begin
+    if (path.getc(i) == CH_DOT) begin
+      parts.push_back(cur);
+      cur = "";
+    end else begin
+      cur = {cur, ch(path.getc(i))};
+    end
+  end
+  parts.push_back(cur);
+endfunction
+
+// first `n` segments joined back into a dotted path
+function automatic string join_key_path(string parts[$], int n);
+  string s = "";
+  for (int i = 0; i < n; i++) begin
+    if (i > 0) s = {s, "."};
+    s = {s, parts[i]};
+  end
+  return s;
+endfunction
+
+// index encoded in an array path segment; -1 when it is not a usable index
+function automatic longint seg_index(string seg);
+  if (!is_all_digits(seg)) return -1;
+  if (seg.len() > 18) return -1;   // would overflow longint
+  return to_int(seg);
+endfunction
+
+// a segment that addresses an array (all digits) or appends to one ("-")
+function automatic bit wants_array(string seg);
+  return (seg == "-") || is_all_digits(seg);
 endfunction
 
 // encode a unicode code point as UTF-8 bytes in a string

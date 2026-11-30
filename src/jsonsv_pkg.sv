@@ -15,6 +15,5 @@ package jsonsv_pkg;
   `include "jsonsv_parser.sv"
   `include "jsonsv_enc.sv"
   `include "jsonsv_doc.sv"
-  `include "jsonsv_ref.sv"
 
 endpackage

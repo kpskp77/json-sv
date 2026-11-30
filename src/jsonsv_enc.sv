@@ -120,3 +120,23 @@ class json_enc;
   endfunction
 
 endclass
+
+// ---------------------------------------------------------------------------
+// node-level serialization
+//
+// Declared extern in json_node (jsonsv_dom.sv) and defined here because the
+// bodies need json_enc, which is only declared in this file.
+// ---------------------------------------------------------------------------
+function string json_node::to_json();
+  return json_enc::encode(this);
+endfunction
+
+function string json_node::to_json_pretty();
+  return json_enc::encode_pretty(this);
+endfunction
+
+function void json_node::dump();
+  $display("---- JSON node (%s) ----", type_name());
+  $display("%s", json_enc::encode_pretty(this));
+  $display("-----------------------");
+endfunction
