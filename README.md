@@ -240,9 +240,9 @@ Rules and limits:
   same double; NaN and infinity are rejected because JSON cannot represent
   them. Array indexes above 100000 are refused so a mistyped path cannot
   allocate an unbounded array of nulls.
-- **Escaped ``**: SV strings cannot hold a NUL byte (`$sformatf("%c",0)`
-  yields a space), so it is stored as marker byte `0xFF` (never valid in
-  UTF-8) and re-encoded as `` on serialization.
+- **Escaped**: SV strings cannot hold a NUL byte (`$sformatf("%c",0)` yields a space),
+  so it is stored as marker byte `0xFF` (never valid in UTF-8) and re-encoded as on
+  serialization.
 
 ## Testing
 
